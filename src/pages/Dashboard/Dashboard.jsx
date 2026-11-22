@@ -2,6 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import ErrorMessage from "../../components/ErrorMessage.jsx";
 import Loading from "../../components/Loading.jsx";
+import IndicadorEstoqueCritico from "../../domain/indicadores/IndicadorEstoqueCritico.ts";
+import IndicadorEstoqueTotal from "../../domain/indicadores/IndicadorEstoqueTotal.ts";
+import IndicadorValorEstoque from "../../domain/indicadores/IndicadorValorEstoque.ts";
+import ServicoDashboard from "../../domain/servicos/ServicoDashboard.ts";
 import api from "../../services/api.js";
 import { listAllResources } from "../../services/resources.js";
 import { getApiErrorMessage } from "../../utils/apiError.js";
@@ -44,23 +48,11 @@ export default function Dashboard() {
   }, [carregar, tentativa]);
 
   const calculos = useMemo(() => {
-    const totalEstoqueCalculado = produtos.reduce(
-      (total, produto) => total + Number(produto.estoque || 0),
-      0,
-    );
-    const valorTotal = produtos.reduce(
-      (total, produto) => total + Number(produto.preco || 0) * Number(produto.estoque || 0),
-      0,
-    );
-    const criticos = produtos.filter((produto) => Number(produto.estoque) <= 5);
-    const destaque = produtos.reduce((melhor, produto) => {
-      if (!melhor) return produto;
-      return Number(produto.preco) * Number(produto.estoque)
-        > Number(melhor.preco) * Number(melhor.estoque)
-        ? produto
-        : melhor;
-    }, null);
-    return { totalEstoqueCalculado, valorTotal, criticos, destaque };
+    return new ServicoDashboard(produtos, {
+      estoqueTotal: new IndicadorEstoqueTotal(),
+      valorEstoque: new IndicadorValorEstoque(),
+      quantidadeCriticos: new IndicadorEstoqueCritico(),
+    });
   }, [produtos]);
 
   if (carregando) return <Loading mensagem="Carregando dashboard..." />;
@@ -68,9 +60,9 @@ export default function Dashboard() {
 
   const indicadores = [
     { emoji: "🥃", tipo: "Produtos", titulo: "TOTAL DE PRODUTOS", valor: dadosDashboard.total_produtos, legenda: "Produtos cadastrados" },
-    { emoji: "📦", tipo: "Estoque", titulo: "ESTOQUE TOTAL", valor: dadosDashboard.total_estoque ?? calculos.totalEstoqueCalculado, legenda: "Unidades disponíveis" },
-    { emoji: "💰", tipo: "Financeiro", titulo: "VALOR DO ESTOQUE", valor: formatarMoeda(calculos.valorTotal), legenda: "Valor dos produtos em estoque" },
-    { emoji: "⚠️", tipo: "Atenção", titulo: "ESTOQUE CRÍTICO", valor: calculos.criticos.length, legenda: "Produtos com estoque baixo", alerta: true },
+    { emoji: "📦", tipo: "Estoque", titulo: "ESTOQUE TOTAL", valor: dadosDashboard.total_estoque ?? calculos.estoqueTotal, legenda: "Unidades disponíveis" },
+    { emoji: "💰", tipo: "Financeiro", titulo: "VALOR DO ESTOQUE", valor: formatarMoeda(calculos.valorEstoque), legenda: "Valor dos produtos em estoque" },
+    { emoji: "⚠️", tipo: "Atenção", titulo: "ESTOQUE CRÍTICO", valor: calculos.quantidadeCriticos, legenda: "Produtos com estoque baixo", alerta: true },
   ];
 
   return (
@@ -107,8 +99,8 @@ export default function Dashboard() {
             <small>DESTAQUE DO ESTOQUE</small>
             <h2>Produto em destaque</h2>
             <p>
-              {calculos.destaque
-                ? `${calculos.destaque.nome_produto} - ${formatarMoeda(Number(calculos.destaque.preco) * Number(calculos.destaque.estoque))}`
+              {calculos.produtoDestaque
+                ? `${calculos.produtoDestaque.nome} - ${formatarMoeda(calculos.produtoDestaque.valorEmEstoque())}`
                 : "Nenhum produto"}
             </p>
           </div>
@@ -129,13 +121,13 @@ export default function Dashboard() {
         <span className="dashboard-tag dashboard-tag--alert">ATENÇÃO</span>
         <h2>Produtos com estoque crítico</h2>
         <p>Produtos com 5 unidades ou menos em estoque.</p>
-        {calculos.criticos.length === 0 ? (
+        {calculos.produtosCriticos.length === 0 ? (
           <p className="dashboard-empty">Nenhum produto com estoque crítico.</p>
         ) : (
           <ul>
-            {calculos.criticos.map((produto) => (
-              <li key={produto.id_produto}>
-                <span><strong>{produto.nome_produto}</strong><small>{produto.nome_categoria}</small></span>
+            {calculos.produtosCriticos.map((produto) => (
+              <li key={produto.id}>
+                <span><strong>{produto.nome}</strong><small>{produto.categoria}</small></span>
                 <strong>{produto.estoque} unidades</strong>
               </li>
             ))}
